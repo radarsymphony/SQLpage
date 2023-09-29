@@ -14,6 +14,7 @@ RUN rm -rf /var/lib/apt/lists/* && \
 COPY --from=builder /usr/src/sqlpage/target/superoptimized/sqlpage /usr/local/bin/sqlpage
 WORKDIR /var/www
 COPY --from=builder /usr/src/sqlpage/index.sql .
+RUN chown -R sqlpage:sqlpage /var/www
 USER sqlpage
 EXPOSE 8080
 CMD ["sqlpage"]
