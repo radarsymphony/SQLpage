@@ -13,7 +13,8 @@ pub mod webserver;
 
 use crate::app_config::AppConfig;
 use crate::filesystem::FileSystem;
-use crate::webserver::database::{FileCache, ParsedSqlFile};
+use crate::webserver::database::ParsedSqlFile;
+use file_cache::FileCache;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use templates::AllTemplates;
@@ -21,6 +22,7 @@ use webserver::Database;
 
 pub const TEMPLATES_DIR: &str = "sqlpage/templates";
 pub const MIGRATIONS_DIR: &str = "sqlpage/migrations";
+pub const ON_CONNECT_FILE: &str = "sqlpage/on_connect.sql";
 
 pub struct AppState {
     pub db: Database,

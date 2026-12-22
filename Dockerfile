@@ -1,20 +1,42 @@
-FROM rust:1.71-alpine3.17 as builder
-RUN apk add --no-cache musl-dev
+FROM --platform=$BUILDPLATFORM rust:1.72-slim as builder
 WORKDIR /usr/src/sqlpage
-RUN cargo init .
+ARG TARGETARCH
+ARG BUILDARCH
+RUN apt-get update && \
+    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
+        rustup target list --installed > TARGET && \
+        apt-get install -y gcc libgcc-s1 && \
+        cp /lib/*/libgcc_s.so.1 .; \
+    elif [ "$TARGETARCH" = "arm64" ]; then \
+        echo aarch64-unknown-linux-gnu > TARGET && \
+        apt-get install -y gcc-aarch64-linux-gnu libgcc-s1-arm64-cross && \
+        cp /usr/aarch64-linux-gnu/lib/libgcc_s.so.1 .; \
+    elif [ "$TARGETARCH" = "arm" ]; then \
+        echo armv7-unknown-linux-gnueabihf > TARGET && \
+        apt-get install -y gcc-arm-linux-gnueabihf libgcc-s1-armhf-cross && \
+        cp /usr/arm-linux-gnueabihf/lib/libgcc_s.so.1 .; \
+    else \
+        echo "Unsupported cross compilation target: $TARGETARCH"; \
+        exit 1; \
+    fi && \
+    rustup target add $(cat TARGET) && \
+    cargo init .
 COPY Cargo.toml Cargo.lock ./
-RUN cargo build --profile superoptimized
+COPY .cargo ./.cargo
+RUN cargo build --target $(cat TARGET) --profile superoptimized
 COPY . .
 RUN touch src/main.rs && \
-    cargo build --profile superoptimized
+    cargo build --target $(cat TARGET) --profile superoptimized && \
+    mv target/$(cat TARGET)/superoptimized/sqlpage sqlpage.bin
 
-FROM alpine:3.17
-RUN rm -rf /var/lib/apt/lists/* && \
-    addgroup -S sqlpage && adduser -S sqlpage -G sqlpage
-COPY --from=builder /usr/src/sqlpage/target/superoptimized/sqlpage /usr/local/bin/sqlpage
-WORKDIR /var/www
-COPY --from=builder /usr/src/sqlpage/index.sql .
-RUN chown -R sqlpage:sqlpage /var/www
+FROM busybox:glibc
+RUN addgroup --system sqlpage && \
+    adduser --system --no-create-home --ingroup sqlpage sqlpage
+ENV SQLPAGE_ROOT=/var/www
+WORKDIR /etc
+COPY --from=builder /usr/src/sqlpage/sqlpage.bin /usr/local/bin/sqlpage
+COPY --from=builder /usr/src/sqlpage/libgcc_s.so.1 /lib/libgcc_s.so.1
 USER sqlpage
+COPY --from=builder --chown=sqlpage:sqlpage /usr/src/sqlpage/sqlpage/sqlpage.db sqlpage/sqlpage.db
 EXPOSE 8080
-CMD ["sqlpage"]
+CMD ["/usr/local/bin/sqlpage"]
